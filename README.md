@@ -1,0 +1,76 @@
+# QueryLogik Community
+
+Chat with your databases from a local desktop app. QueryLogik uses your own Anthropic API key to answer questions with SQL, tables, charts, and reports.
+
+Created and maintained by Cameron Banhan. This repository contains the community desktop application, licensed under MIT.
+
+## Features
+
+- PostgreSQL, Amazon Redshift, MySQL, SQLite, Cloudflare D1, and Redis connections.
+- Database browsing, saved SQL, connection groups, reusable prompts, and persistent chat history.
+- Charts, local report exports, CSV imports, and a standalone schema planner.
+- Read-only SQL execution by the AI agent. The manual SQL editor can execute changes using your database permissions; review SQL before running it. Redis uses read-oriented tools instead of SQL.
+
+## Requirements
+
+- macOS, with Xcode Command Line Tools (`xcode-select --install`). Windows and Linux are not currently supported or tested.
+- Node.js 24 or later and npm. Node.js 24 LTS is recommended.
+- Your own Anthropic API key for AI features. Anthropic usage is billed separately.
+- Access to a supported database, or a local SQLite file. Cloudflare D1 needs an account ID, database ID, and API token with the appropriate permissions.
+
+## Install and run
+
+```sh
+git clone https://github.com/cbanhan/QueryLogik-OS.git
+cd QueryLogik-OS/data-app
+npm ci
+npm run dev
+```
+
+Installation rebuilds the native SQLite module for Electron and locally re-signs the development Electron binary. It uses macOS command-line tools and can take several minutes. Keep `package-lock.json`; `npm ci` uses its pinned dependencies.
+
+On first launch, enter your Anthropic API key using the key control on the home screen. Choose **New connection**, select your database type, enter the connection details, test, and save. For SQLite, choose or create a local file. The development-only demo profile contains fictional credentials and cannot connect to a real database.
+
+Use a database account with only the permissions you need. Database connection errors should be resolved before starting a chat. Redis connections operate individually; connection groups are for relational databases.
+
+## Build and test
+
+Run these commands from `data-app/`:
+
+```sh
+npm test
+npm run test:csv-sqlite
+npm run build
+npm run test:community-smoke
+npm run preview
+```
+
+`build` creates compiled files in `out/`; it does not create an installer. For a local unsigned macOS application or DMG:
+
+```sh
+npm run package:mac
+# Or:
+npm run package:mac:dmg
+```
+
+Packages are written to `dist/`. These community packages are not signed with an Apple Developer ID or notarized. No company account, signing credentials, or `.env` file is required. You can also run directly with `npm run dev`.
+
+The optional `npm run test:report-export` integration suite requires Poppler (`pdftotext` and `pdftoppm`) and a macOS graphical session.
+
+## Data and privacy
+
+Connections, conversations, rules, and reports are stored locally under `~/Library/Application Support/querylogik-community/`. The community edition uses separate storage from the official QueryLogik app and does not automatically import its data.
+
+AI processing is not offline: prompts, schema information, and selected query results are sent to Anthropic when you use AI features. Database requests go to the databases you configure; D1 requests use Cloudflare's HTTPS API. Review what you share with these services. Credentials use Electron secure storage where available; some database credentials may fall back to local plaintext storage if secure storage is unavailable. D1 token saving requires secure storage. Downloaded connection profiles explicitly contain plaintext credentials: do not commit or publicly share them.
+
+Community builds do not use the official application's update feed or error-reporting service. To update, pull the latest source, run `npm ci`, and rebuild. You can copy error details locally; remove private information before sharing them.
+
+## Maintenance
+
+This project is maintained solely by its creator. **External code or documentation contributions and pull requests are not accepted.** You may fork, modify, and redistribute your own version under the MIT license; this maintenance policy does not limit those rights.
+
+For non-sensitive bug reports, use this repository's Issues. Do not include credentials, connection exports, private SQL results, or chat transcripts. See [SECURITY.md](SECURITY.md) for private vulnerability reporting.
+
+## License
+
+Copyright (c) 2026 Cameron Banhan. Project-owned code is available under the [MIT License](LICENSE). Dependencies retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and bundled notices in `data-app/build/third-party-licenses/`.

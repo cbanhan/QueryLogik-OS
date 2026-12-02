@@ -1,0 +1,15 @@
+node_modules/
+out/
+dist/
+.vite/
+.env
+.env.*
+.DS_Store
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+*.db

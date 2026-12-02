@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none';" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QueryLogik</title>
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+        background:
+          radial-gradient(circle at 50% 35%, rgba(37, 99, 235, 0.08), transparent 36%),
+          linear-gradient(180deg, #eef2f7 0%, #e8eaef 100%);
+      }
+
+      .launch-screen {
+        height: 100%;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(circle at 50% 35%, rgba(37, 99, 235, 0.08), transparent 36%),
+          linear-gradient(180deg, #eef2f7 0%, #e8eaef 100%);
+      }
+
+      .launch-logo {
+        width: 76px;
+        height: 76px;
+        border-radius: 20%;
+        object-fit: contain;
+        filter: drop-shadow(0 10px 24px rgba(15, 23, 42, 0.12));
+      }
+
+      @media (prefers-color-scheme: dark) {
+        html,
+        body,
+        #root,
+        .launch-screen {
+          background:
+            radial-gradient(circle at 50% 35%, rgba(77, 143, 250, 0.12), transparent 36%),
+            linear-gradient(180deg, #171a20 0%, #111316 100%);
+        }
+
+        .launch-logo {
+          filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.34));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="launch-screen" aria-label="Loading QueryLogik">
+        <img class="launch-logo" src="/src/assets/querylogik-logo.png" alt="QueryLogik" />
+      </div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
