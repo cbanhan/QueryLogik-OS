@@ -11,6 +11,22 @@ Created and maintained by Cameron Banhan. This repository contains the community
 - Charts, local report exports, CSV imports, and a standalone schema planner.
 - Read-only SQL execution by the AI agent. The manual SQL editor can execute changes using your database permissions; review SQL before running it. Redis uses read-oriented tools instead of SQL.
 
+## See it in action
+
+### Reusable slash commands
+
+Save a prompt once, find it with `/`, and edit it before sending. Commands belong to a connection or group and can be imported and exported.
+
+![QueryLogik slash-command menu beside a comparative chart](data-app/docs/images/slash-commands.png)
+
+### Chat and SQL, side by side
+
+Explore results visually while inspecting and editing SQL in the same workspace.
+
+![QueryLogik comparative chart beside the SQL editor](data-app/docs/images/chat-and-sql.png)
+
+Screenshots show the official macOS app with test data. The community edition shares these workflows; its branding and update controls differ.
+
 ## Requirements
 
 - macOS, with Xcode Command Line Tools (`xcode-select --install`). Windows and Linux are not currently supported or tested.
