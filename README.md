@@ -1,15 +1,32 @@
 # QueryLogik Community
 
-Chat with your databases from a local desktop app. QueryLogik uses your own Anthropic API key to answer questions with SQL, tables, charts, and reports.
+**An open-source AI SQL client and Redis browser for macOS.** Ask Claude a question in plain English, inspect the SQL and turn the results into a chart or report. Bring your own Anthropic API key.
 
-Created and maintained by Cameron Banhan. This repository contains the community desktop application, licensed under MIT.
+[Website](https://querylogik.com/) · [Install from source](#install-and-run) · [Try the SQLite demo](#try-the-sqlite-demo) · [Data and privacy](#data-and-privacy)
+
+Created and maintained by Cameron Banhan. This repository contains the MIT-licensed community desktop app.
+
+## Supported databases
+
+![QueryLogik Community database picker with six connection types](data-app/docs/images/connections.png)
+
+| Database | Example question | Connection |
+| --- | --- | --- |
+| PostgreSQL | Which features reached the most distinct accounts last week? | Host and credentials or a Postgres URL |
+| Amazon Redshift | How did net revenue change across regions? | Warehouse endpoint or Redshift URL |
+| MySQL | Which categories sold the most units in paid orders? | Host and credentials or a MySQL URL |
+| Cloudflare D1 | Which routes in our requests table had the most errors? | Account ID, database ID and API token |
+| SQLite | Which feedback topics have the most open issues? | Local file |
+| Redis | Which demo cache keys expire first? | Host and credentials or a Redis URL |
+
+Group relational connections to compare sources in one conversation. For example, combine PostgreSQL feature events and MySQL orders, explain the shared account ID and ask how many buyers tried a new feature. Redis uses a separate workspace with key scans, type checks, value previews and expiration times.
 
 ## Features
 
 - PostgreSQL, Amazon Redshift, MySQL, SQLite, Cloudflare D1, and Redis connections.
 - Database browsing, saved SQL, connection groups, reusable prompts, and persistent chat history.
 - Charts, local report exports, CSV imports, and a standalone schema planner.
-- Read-only SQL execution by the AI agent. The manual SQL editor can execute changes using your database permissions; review SQL before running it. Redis uses read-oriented tools instead of SQL.
+- Read-only SQL execution by the AI agent. The manual SQL editor can execute changes using your database permissions. Review SQL before running it. Redis uses read-oriented tools instead of SQL.
 
 ## See it in action
 
@@ -25,7 +42,7 @@ Explore results visually while inspecting and editing SQL in the same workspace.
 
 ![QueryLogik comparative chart beside the SQL editor](data-app/docs/images/chat-and-sql.png)
 
-Screenshots show the official macOS app with test data. The community edition shares these workflows; its branding and update controls differ.
+The picker shows QueryLogik Community. The chart examples show the official macOS app with test data. The community edition shares these workflows. Its branding and update controls differ.
 
 ## Requirements
 
@@ -48,6 +65,44 @@ Installation rebuilds the native SQLite module for Electron and locally re-signs
 On first launch, enter your Anthropic API key using the key control on the home screen. Choose **New connection**, select your database type, enter the connection details, test, and save. For SQLite, choose or create a local file. The development-only demo profile contains fictional credentials and cannot connect to a real database.
 
 Use a database account with only the permissions you need. Database connection errors should be resolved before starting a chat. Redis connections operate individually; connection groups are for relational databases.
+
+## Try the SQLite demo
+
+After [installing the app](#install-and-run), run the following in Terminal. It creates a new temporary SQLite file with nine fictional feedback notes and prints its location. No customer data is needed.
+
+```sh
+demo="$(mktemp -d)/feedback.sqlite" && sqlite3 "$demo" <<'SQL'
+CREATE TABLE feedback (topic TEXT, status TEXT);
+INSERT INTO feedback VALUES
+  ('Search', 'open'), ('Search', 'open'),
+  ('Search', 'closed'), ('Search', 'closed'),
+  ('Billing', 'closed'), ('Billing', 'closed'), ('Billing', 'open'),
+  ('Exports', 'open'), ('Exports', 'open');
+SQL
+echo "$demo"
+```
+
+Choose **New connection → SQLite**. In the file picker, press **Command + Shift + G**, paste the printed path and open the file. Test and save the connection. Ask Claude:
+
+> How many feedback notes did we receive about each topic? Show a bar chart, then tell me which topic has the highest percentage of open notes.
+
+Check the result in the SQL editor with this read-only query.
+
+```sql
+SELECT topic, COUNT(*) AS notes,
+       ROUND(100.0 * AVG(status = 'open'), 1) AS open_percent
+FROM feedback
+GROUP BY topic
+ORDER BY notes DESC;
+```
+
+| Topic | Notes | Open |
+| --- | ---: | ---: |
+| Search | 4 | 50.0% |
+| Billing | 3 | 33.3% |
+| Exports | 2 | 100.0% |
+
+Search received the most notes. Both Exports notes are still open. Ask a follow-up about the counts before prioritizing a fix based on percentages alone.
 
 ## Build and test
 
