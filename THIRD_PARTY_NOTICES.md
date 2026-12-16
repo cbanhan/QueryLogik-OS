@@ -8,7 +8,7 @@ notices are preserved in `data-app/build/third-party-licenses/` and copied into 
 | Package | Version | Declared license |
 |---|---|---|
 | 7zip-bin | 5.2.0 | MIT |
-| @anthropic-ai/sdk | 1.14.0 | Apache-2.0 |
+| @anthropic-ai/sdk | 1.21.0 | Apache-2.0 |
 | @babel/code-frame | 7.29.0 | MIT |
 | @babel/compat-data | 7.29.3 | MIT |
 | @babel/core | 7.29.0 | MIT |

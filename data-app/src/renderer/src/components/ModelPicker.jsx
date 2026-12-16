@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { DEFAULT_MODEL_ID, MODEL_CATALOG } from '../../../shared/modelCatalog.mjs'
 import './ModelPicker.css'
 
-const olderIds = new Set(['claude-opus-4-8', 'claude-opus-4-6'])
+const olderIds = new Set(['claude-sonnet-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-6'])
 
 export default function ModelPicker({ value, onChange, disabled, style, placement = 'above' }) {
   const [open, setOpen] = useState(false)

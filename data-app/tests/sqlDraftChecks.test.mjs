@@ -50,12 +50,19 @@ test('checks reject writes, mixed scripts, wrong databases and unexpected tools'
   assert.equal(result.events.filter(e => e.type === 'tool_error').length, 3)
   assert.equal(result.events.some(e => e.type === 'sql_draft'), false)
 })
-test('a check cannot complete without attempting fresh inspection even on automatic tool models', async () => {
-  const result = await exercise([], { model: 'claude-sonnet-5-5' })
-  assert.equal(result.requests.length, 2)
-  assert.equal(result.requests[0].tool_choice, undefined)
-  assert.match(result.events.find(e => e.type === 'error').error, /no fresh database check/)
+test('Haiku 5.5 accepts forced read-only checks', async () => {
+  const result = await exercise([], { model: 'claude-haiku-5-5' })
+  assert.deepEqual(result.requests[0].tool_choice, { type: 'tool', name: 'run_sql_query' })
 })
+for (const model of ['claude-sonnet-5-5', 'claude-opus-5-5']) {
+  test(`${model} requires fresh inspection with automatic tool selection`, async () => {
+    const result = await exercise([], { model })
+    assert.match(result.requests[0].system.at(-1).text, /call run_sql_query before answering/)
+    assert.equal(result.requests.length, 2)
+    assert.equal(result.requests[0].tool_choice, undefined)
+    assert.match(result.events.find(e => e.type === 'error').error, /no fresh database check/)
+  })
+}
 test('group drafts carry their target even without inherited rules', async () => {
   const result = await exercise([[call('draft_sql_query', { databaseId: 'b', sql: 'CREATE INDEX i ON t(id)', summary: 'Index' })]], { sqlCheck: null, userMessage: 'Create an index on t.' })
   const schema = result.requests[0].tools.find(t => t.name === 'draft_sql_query').input_schema

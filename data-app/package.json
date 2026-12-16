@@ -1,7 +1,7 @@
 {
   "name": "querylogik-community",
   "productName": "QueryLogik Community",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "author": "Cameron Banhan",
   "description": "QueryLogik - chat with your databases",
   "main": "out/main/index.js",
@@ -18,7 +18,7 @@
     "test:community-smoke": "ELECTRON_RUN_AS_NODE= electron scripts/test-community-smoke.cjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.14.0",
+    "@anthropic-ai/sdk": "1.21.0",
     "@codemirror/autocomplete": "^6.20.2",
     "@codemirror/commands": "^6.10.3",
     "@codemirror/lang-sql": "^6.10.0",

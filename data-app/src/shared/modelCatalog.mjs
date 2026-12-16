@@ -1,7 +1,8 @@
 export const MODEL_CATALOG = Object.freeze([
   Object.freeze({ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', contextWindow: 1000000 }),
   Object.freeze({ id: 'claude-opus-5-5', label: 'Opus 5.5', contextWindow: 1000000 }),
-  Object.freeze({ id: 'claude-sonnet-5', label: 'Sonnet 5', contextWindow: 300000 }),
+  Object.freeze({ id: 'claude-haiku-5-5', label: 'Haiku 5.5', contextWindow: 1000000 }),
+  Object.freeze({ id: 'claude-sonnet-5', label: 'Sonnet 5', contextWindow: 1000000 }),
   Object.freeze({ id: 'claude-opus-5', label: 'Opus 5', contextWindow: 1000000 }),
   Object.freeze({ id: 'claude-opus-4-8', label: 'Opus 4.8', contextWindow: 1000000 }),
   Object.freeze({ id: 'claude-opus-4-6', label: 'Opus 4.6', contextWindow: 1000000 })

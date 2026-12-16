@@ -3,14 +3,20 @@ import ConnectionDevMenu from './ConnectionDevMenu'
 import ConnectionProfileDownloadDialog from './ConnectionProfileDownloadDialog'
 import { useState, useEffect, useRef } from 'react'
 import querylogikLogo from '../assets/querylogik-logo.png'
+import postgresLogo from '../assets/postgres.png'
+import redshiftLogo from '../assets/redshift.png'
+import mysqlLogo from '../assets/mysql.png'
+import d1Logo from '../assets/d1.png'
+import sqliteLogo from '../assets/sqlite.png'
+import redisLogo from '../assets/redis.png'
 
 const CONNECTION_TYPES = [
-  { id: 'postgres', label: 'PostgreSQL', description: 'PostgreSQL database' },
-  { id: 'redshift', label: 'Amazon Redshift', description: 'Amazon Redshift data warehouse' },
-  { id: 'mysql', label: 'MySQL', description: 'MySQL database' },
-  { id: 'd1', label: 'Cloudflare D1', description: 'Cloudflare SQLite database over HTTPS' },
-  { id: 'sqlite', label: 'SQLite', description: 'Local SQLite database file' },
-  { id: 'redis', label: 'Redis', description: 'Redis key-value store' }
+  { id: 'postgres', logo: postgresLogo, label: 'PostgreSQL', description: 'PostgreSQL database' },
+  { id: 'redshift', logo: redshiftLogo, label: 'Amazon Redshift', description: 'Amazon Redshift data warehouse' },
+  { id: 'mysql', logo: mysqlLogo, label: 'MySQL', description: 'MySQL database' },
+  { id: 'd1', logo: d1Logo, label: 'Cloudflare D1', description: 'Cloudflare SQLite database over HTTPS' },
+  { id: 'sqlite', logo: sqliteLogo, label: 'SQLite', description: 'Local SQLite database file' },
+  { id: 'redis', logo: redisLogo, label: 'Redis', description: 'Redis key-value store' }
 ]
 
 const CONNECTION_COLORS = [
@@ -294,17 +300,35 @@ function connectionMeta(conn) {
   return ''
 }
 
-function connectionTypeLabel(conn) {
-  if (conn?.type === 'group') return 'Group'
-  return CONNECTION_TYPES.find(type => type.id === conn?.type)?.label || 'PostgreSQL'
+const DATABASE_TYPES = new Map(CONNECTION_TYPES.map(type => [type.id, type]))
+const MAX_CARD_LOGOS = 3
+
+function ConnectionLogos({ types }) {
+  if (!types.length) return <span style={styles.connCardIcon}><GroupDbIcon /></span>
+
+  return (
+    <span className="conn-logos" role="img" aria-label={types.map(type => type.label).join(', ')}>
+      {types.slice(0, MAX_CARD_LOGOS).map(type => (
+        <span className="conn-logo" key={type.id}>
+          <img src={type.logo} alt="" draggable={false} />
+        </span>
+      ))}
+      {types.length > MAX_CARD_LOGOS && (
+        <span className="conn-logo-count">+{types.length - MAX_CARD_LOGOS}</span>
+      )}
+    </span>
+  )
 }
 
 function isPinned(conn) {
   return Number.isFinite(Number(conn?.pinnedAt))
 }
 
-function ConnCard({ conn, disabled, connecting, onConnect, onEdit, onDelete, onTogglePin }) {
+function ConnCard({ conn, typesByConnection, disabled, connecting, onConnect, onEdit, onDelete, onTogglePin }) {
   const isGroup = conn.type === 'group'
+  const types = isGroup
+    ? [...new Set((conn.connections || []).map(id => typesByConnection.get(id)).filter(Boolean))]
+    : [typesByConnection.get(conn.id)]
   const pinned = isPinned(conn)
   const color = normalizeConnectionColor(conn.connectionColor)
   const connectDisabled = disabled
@@ -318,15 +342,21 @@ function ConnCard({ conn, disabled, connecting, onConnect, onEdit, onDelete, onT
       }}
     >
       <div style={styles.connCardTop}>
-        <span
-          style={{
-            ...styles.connCardIcon,
-            ...(color ? { color, background: `${color}14`, borderColor: `${color}55` } : {})
-          }}
-        >
-          {isGroup ? <GroupDbIcon /> : <DbIcon />}
-        </span>
+        <ConnectionLogos types={types} />
         <div style={styles.connCardTopControls}>
+          {(!pinned || !isGroup) && (
+            <span className="conn-type-badge" style={styles.connCardBadge}>{isGroup ? 'Group' : types[0].label}</span>
+          )}
+          <button
+            type="button"
+            className="conn-card-hover-action"
+            style={styles.connCardDeleteBtn}
+            onClick={onDelete}
+            title="Remove"
+            aria-label={`Remove ${connectionDisplayName(conn)}`}
+          >
+            x
+          </button>
           <button
             type="button"
             className={`conn-card-hover-action${pinned ? ' is-pinned' : ''}`}
@@ -340,17 +370,6 @@ function ConnCard({ conn, disabled, connecting, onConnect, onEdit, onDelete, onT
           >
             <PinIcon filled={pinned} />
           </button>
-          <button
-            type="button"
-            className="conn-card-hover-action"
-            style={styles.connCardDeleteBtn}
-            onClick={onDelete}
-            title="Remove"
-            aria-label={`Remove ${connectionDisplayName(conn)}`}
-          >
-            x
-          </button>
-          <span style={styles.connCardBadge}>{connectionTypeLabel(conn)}</span>
         </div>
       </div>
       <div style={styles.connCardName}>{connectionDisplayName(conn)}</div>
@@ -1257,6 +1276,9 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
   const busy = profileBusy || status === 'testing' || status === 'connecting' || status === 'savingName' || status === 'saving' || creatingSchemaPlan
   const nameChanged = Boolean(editingId) && connName.trim() !== loadedConnName
   const singleConns = savedConnections.filter(c => c.type !== 'group')
+  const typesByConnection = new Map(singleConns.map(conn => [
+    conn.id, DATABASE_TYPES.get(conn.type) || DATABASE_TYPES.get('postgres')
+  ]))
   const groupConns = savedConnections.filter(c => c.type === 'group')
   const groupEligibleConns = singleConns.filter(c => c.type !== 'redis')
   const activeType = editingId
@@ -1486,7 +1508,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
                   </div>
                 )}
 
-                <div style={styles.connGrid}>
+                <div className="conn-grid">
                   {gridIsEmpty && (
                     <div style={styles.gridEmptyState}>
                       {savedConnections.length === 0 && schemaPlans.length === 0
@@ -1498,6 +1520,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
                     <ConnCard
                       key={conn.id}
                       conn={conn}
+                      typesByConnection={typesByConnection}
                       disabled={status === 'connecting'}
                       connecting={connectingConnectionId === conn.id}
                       onConnect={e => {
@@ -1528,7 +1551,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
             ) : centerMode === 'new-schema-plan' ? (
               <>
                 <div style={styles.formNav}>
-                  <button style={styles.backLink} onClick={() => resetFormStateForGrid()}>
+                  <button className="connection-back" onClick={() => resetFormStateForGrid()}>
                     ← Back to connections
                   </button>
                 </div>
@@ -1569,7 +1592,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
             ) : (centerMode === 'new-group' || centerMode === 'edit-group') ? (
               <>
                 <div style={styles.formNav}>
-                  <button style={styles.backLink} onClick={() => navigateWithUnsavedGuard(() => resetFormStateForGrid())}>
+                  <button className="connection-back" onClick={() => navigateWithUnsavedGuard(() => resetFormStateForGrid())}>
                     ← Back to connections
                   </button>
                 </div>
@@ -1710,43 +1733,38 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
             ) : centerMode === 'new-connection' && newConnDbStep === 'picker' ? (
               <>
                 <div style={styles.formNav}>
-                  <button style={styles.backLink} onClick={() => resetFormStateForGrid()}>
+                  <button className="connection-back" onClick={() => resetFormStateForGrid()}>
                     ← Back to connections
                   </button>
                 </div>
                 <div style={styles.rightSection}>
-                  <label style={styles.sectionLabel}>NEW CONNECTION</label>
-                  <p style={styles.pickerDesc}>Choose a database type to get started.</p>
-                  <select
-                    style={{ ...styles.input, cursor: 'pointer' }}
-                    value={selectedType}
-                    onChange={e => setSelectedType(e.target.value)}
-                  >
-                    <option value="" disabled>Select a database type...</option>
-                    {CONNECTION_TYPES.map(t => (
-                      <option key={t.id} value={t.id}>{t.label}</option>
+                  <div style={styles.sectionLabel}>New connection</div>
+                  <h2 className="db-picker-heading" id="db-picker-heading">Choose a database type</h2>
+                  <div className="db-picker-grid" role="group" aria-labelledby="db-picker-heading">
+                    {CONNECTION_TYPES.map(({ id, label, logo }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className="db-picker-card"
+                        onClick={() => {
+                          setSelectedType(id)
+                          setCreds(getEmptyCredsForType(id))
+                          setMode('fields')
+                          setNewConnDbStep('form')
+                        }}
+                      >
+                        <img className={`db-logo-${id}`} src={logo} alt="" draggable={false} />
+                        {label}
+                      </button>
                     ))}
-                  </select>
-                </div>
-                <div style={styles.actions}>
-                  <button
-                    style={{ ...styles.connectBtn, ...(!selectedType ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}
-                    disabled={!selectedType}
-                    onClick={() => {
-                      setCreds(getEmptyCredsForType(selectedType))
-                      setMode('fields')
-                      setNewConnDbStep('form')
-                    }}
-                  >
-                    Continue →
-                  </button>
+                  </div>
                 </div>
               </>
             ) : (
               <>
                 <div style={styles.formNav}>
                   <button
-                    style={styles.backLink}
+                    className="connection-back"
                     onClick={() => editingId
                       ? navigateWithUnsavedGuard(() => resetFormStateForGrid())
                       : resetFormStateForGrid()}
@@ -1754,11 +1772,11 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
                     ← Back to connections
                   </button>
                   {editingId === null && (
-                    <button style={styles.backLink} onClick={() => {
+                    <button className="connection-back" onClick={() => {
                       setNewConnDbStep('picker')
                       setTrimNotice(null)
                       setStatus(null)
-                    }}>Back to database type</button>
+                    }}>← Back to database type</button>
                   )}
                 </div>
 
@@ -2385,6 +2403,7 @@ const styles = {
     overflow: 'hidden'
   },
   rightScroll: {
+    containerType: 'inline-size',
     flex: 1,
     overflowY: 'auto',
     padding: 'clamp(18px, 4vw, 32px) clamp(16px, 5vw, 36px) 32px'
@@ -2492,11 +2511,6 @@ const styles = {
   gridNotice: {
     marginBottom: 2
   },
-  connGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-    gap: 12
-  },
   connCard: {
     position: 'relative',
     overflow: 'hidden',
@@ -2558,7 +2572,7 @@ const styles = {
   connCardBadge: {
     fontSize: 10,
     background: 'var(--color-background-primary)',
-    color: 'var(--color-text-tertiary)',
+    color: 'var(--color-text-secondary)',
     border: '0.5px solid var(--color-border-secondary)',
     borderRadius: 4,
     padding: '2px 6px',
@@ -2662,16 +2676,6 @@ const styles = {
     alignItems: 'center',
     gap: 14,
     marginBottom: 16
-  },
-  backLink: {
-    display: 'inline-block',
-    fontSize: 12,
-    color: 'var(--color-text-tertiary)',
-    background: 'none',
-    border: 'none',
-    cursor: 'pointer',
-    padding: 0,
-    fontFamily: 'inherit'
   },
   modeToggle: {
     display: 'flex',

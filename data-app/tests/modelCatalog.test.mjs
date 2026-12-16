@@ -13,7 +13,8 @@ test('model catalog exposes the supported selector lineup in display order', () 
   assert.deepEqual(MODEL_CATALOG, [
     { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', contextWindow: 1000000 },
     { id: 'claude-opus-5-5', label: 'Opus 5.5', contextWindow: 1000000 },
-    { id: 'claude-sonnet-5', label: 'Sonnet 5', contextWindow: 300000 },
+    { id: 'claude-haiku-5-5', label: 'Haiku 5.5', contextWindow: 1000000 },
+    { id: 'claude-sonnet-5', label: 'Sonnet 5', contextWindow: 1000000 },
     { id: 'claude-opus-5', label: 'Opus 5', contextWindow: 1000000 },
     { id: 'claude-opus-4-8', label: 'Opus 4.8', contextWindow: 1000000 },
     { id: 'claude-opus-4-6', label: 'Opus 4.6', contextWindow: 1000000 }
@@ -30,10 +31,8 @@ test('all supported model ids survive normalization and unknown ids use Sonnet 5
 
 test('context windows come from the catalog with the default as fallback', () => {
   assert.equal(DEFAULT_MODEL_CONTEXT_WINDOW, 1000000)
-  assert.equal(getModelContextWindow('claude-sonnet-5-5'), 1000000)
-  assert.equal(getModelContextWindow('claude-opus-5-5'), 1000000)
-  assert.equal(getModelContextWindow('claude-opus-5'), 1000000)
-  assert.equal(getModelContextWindow('claude-opus-4-8'), 1000000)
-  assert.equal(getModelContextWindow('claude-opus-4-6'), 1000000)
+  for (const model of MODEL_CATALOG) {
+    assert.equal(getModelContextWindow(model.id), model.contextWindow)
+  }
   assert.equal(getModelContextWindow('unknown-model'), DEFAULT_MODEL_CONTEXT_WINDOW)
 })
