@@ -1,5 +1,7 @@
+import { connectionTls, connectionUrlFields } from '../../../shared/connectionSecurity.mjs'
 import { D1_HELP } from '../../../shared/d1Help.mjs'
 import ConnectionDevMenu from './ConnectionDevMenu'
+import VersionLabel from './VersionLabel'
 import ConnectionProfileDownloadDialog from './ConnectionProfileDownloadDialog'
 import { useState, useEffect, useRef } from 'react'
 import querylogikLogo from '../assets/querylogik-logo.png'
@@ -84,12 +86,12 @@ const FIELD_SCHEMAS = {
 }
 
 const EMPTY_CREDS_BY_TYPE = {
-  postgres: { host: 'localhost', port: '5432', database: '', user: '', password: '', ssl: true, sslVerify: false },
-  redshift: { host: '', port: '5439', database: '', user: '', password: '', ssl: true, sslVerify: false },
-  mysql: { host: 'localhost', port: '3306', database: '', user: '', password: '', ssl: false, sslVerify: false },
+  postgres: { host: 'localhost', port: '5432', database: '', user: '', password: '', ssl: true, sslVerify: true },
+  redshift: { host: '', port: '5439', database: '', user: '', password: '', ssl: true, sslVerify: true },
+  mysql: { host: 'localhost', port: '3306', database: '', user: '', password: '', ssl: false, sslVerify: true },
   d1: { accountId: '', databaseId: '', password: '' },
   sqlite: { filePath: '' },
-  redis: { host: 'localhost', port: '6379', database: '0', user: '', password: '', ssl: false, sslVerify: false }
+  redis: { host: 'localhost', port: '6379', database: '0', user: '', password: '', ssl: false, sslVerify: true }
 }
 
 function getEmptyCredsForType(type) {
@@ -124,20 +126,14 @@ function parseConnectionString(str) {
         ? 'redis'
         : protocol === 'redshift' ? 'redshift' : 'postgres'
     const defaultPort = dbType === 'redis' ? '6379' : dbType === 'mysql' ? '3306' : dbType === 'redshift' ? '5439' : '5432'
-    const sslMode = url.searchParams.get('sslmode')
-    const sslParam = url.searchParams.get('ssl')
+    const { user, password } = connectionUrlFields(str)
     return {
       host: url.hostname || 'localhost',
       port: url.port || defaultPort,
       database: url.pathname.replace(/^\//, '') || '',
-      user: url.username ? decodeURIComponent(url.username) : '',
-      password: url.password ? decodeURIComponent(url.password) : '',
-      ssl: dbType === 'redis'
-        ? protocol === 'rediss'
-        : dbType === 'mysql'
-        ? sslMode === 'require' || sslParam === 'true'
-        : sslMode === 'disable' || sslParam === 'false' ? false : true,
-      sslVerify: ['verify-full', 'verify-ca'].includes(sslMode),
+      user,
+      password,
+      ...connectionTls(url, dbType),
       dbType,
       connectionString: str
     }
@@ -426,7 +422,7 @@ function SchemaPlanCard({ plan, onOpen, onDelete }) {
   )
 }
 
-export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, onOpenSchemaPlan, themePref, onToggleTheme, onError, onPreviewNotice }) {
+export default function ConnectionScreen({ hasApiKey, onApiKeyChange, onConnected, onOpenSchemaPlan, themePref, onToggleTheme, onError, onPreviewNotice }) {
   const [mode, setMode] = useState('fields')
   const [creds, setCreds] = useState(getEmptyCredsForType('postgres'))
   const [connString, setConnString] = useState('')
@@ -434,8 +430,6 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
   const [connectionColor, setConnectionColor] = useState('')
   const [colorPickerOpen, setColorPickerOpen] = useState(false)
   const colorPickerRef = useRef(null)
-  const [localApiKey, setLocalApiKey] = useState(apiKey)
-  useEffect(() => { setLocalApiKey(apiKey || '') }, [apiKey])
   const [profileExtras, setProfileExtras] = useState(null)
   const [profileDownloadOpen, setProfileDownloadOpen] = useState(false)
   const [profileBusy, setProfileBusy] = useState(false)
@@ -605,6 +599,8 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
     setProfileExtras(extras || null)
     setProfileDownloadOpen(false)
     const nextCreds = { ...getEmptyCredsForType(type), ...rest }
+    // A missing flag on older saved connections meant verification was off.
+    if ('sslVerify' in nextCreds) nextCreds.sslVerify = rest.sslVerify === true
     let nextMode = 'fields'
     let nextConnString = ''
     setShowPassword(false)
@@ -917,8 +913,19 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
     }
   }
 
-  function openApiKeyModal() {
-    setModalApiKey(localApiKey || '')
+  function closeApiKeyModal() {
+    setModalApiKey('')
+    setShowApiKey(false)
+    setApiKeyModalOpen(false)
+  }
+
+  async function openApiKeyModal() {
+    try {
+      setModalApiKey(hasApiKey ? await window.api.getApiKey() : '')
+    } catch {
+      setApiKeyError('Could not read the saved key. Please enter it again.')
+      setModalApiKey('')
+    }
     setConfirmRemoveApiKey(false)
     setShowApiKey(false)
     setApiKeyModalOpen(true)
@@ -934,11 +941,9 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
         setApiKeyError(result?.error || 'Could not validate Anthropic API key.')
         return
       }
-      setLocalApiKey(modalApiKey.trim())
-      onApiKeyChange(modalApiKey.trim())
-      setModalApiKey('')
+      onApiKeyChange(true)
       setConfirmRemoveApiKey(false)
-      setApiKeyModalOpen(false)
+      closeApiKeyModal()
     } catch (err) {
       setApiKeyError(err.message || 'Could not validate Anthropic API key.')
     } finally {
@@ -953,18 +958,17 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
     }
     try {
       await window.api.clearApiKey()
-      setLocalApiKey('')
       setModalApiKey('')
       setApiKeyError(null)
       setConfirmRemoveApiKey(false)
-      onApiKeyChange('')
+      onApiKeyChange(false)
     } catch (err) {
       setApiKeyError(err.message || 'Could not remove Anthropic API key.')
     }
   }
 
   async function handleConnect() {
-    if (!localApiKey.trim()) {
+    if (!hasApiKey) {
       setStatus({ error: 'Anthropic API key is required' })
       return
     }
@@ -996,8 +1000,6 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
     }
     setStatus('connecting')
     try {
-      await window.api.setApiKey(localApiKey)
-      onApiKeyChange(localApiKey)
       const type = editingId
         ? (savedConnections.find(c => c.id === editingId)?.type || 'postgres')
         : selectedType
@@ -1194,7 +1196,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
   }
 
   async function handleConnectGroup() {
-    if (!localApiKey.trim()) {
+    if (!hasApiKey) {
       setStatus({ error: 'Anthropic API key is required' })
       return
     }
@@ -1204,8 +1206,6 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
     }
     setStatus('connecting')
     try {
-      await window.api.setApiKey(localApiKey)
-      onApiKeyChange(localApiKey)
       const result = await window.api.dbConnectGroup(editingGroupId)
       if (!result.ok) {
         setStatus({ error: result.error })
@@ -1220,7 +1220,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
   }
 
   async function handleQuickConnect(conn) {
-    if (!localApiKey.trim()) {
+    if (!hasApiKey) {
       setStatus({ error: 'Anthropic API key is required' })
       return
     }
@@ -1228,8 +1228,6 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
       setConnectingConnectionId(conn.id)
       setStatus('connecting')
       try {
-        await window.api.setApiKey(localApiKey)
-        onApiKeyChange(localApiKey)
         const result = await window.api.dbConnectGroup(conn.id)
         if (!result.ok) {
           setStatus({ error: result.error })
@@ -1249,8 +1247,6 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
     setConnectingConnectionId(conn.id)
     setStatus('connecting')
     try {
-      await window.api.setApiKey(localApiKey)
-      onApiKeyChange(localApiKey)
       const credentials = buildSavedConnectionCredentials(conn)
       const result = await window.api.dbConnect(credentials)
       if (!result.ok) {
@@ -1440,6 +1436,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
               <span style={styles.newConnPlus}>+</span> New schema plan
             </button>
           </div>
+          <VersionLabel />
         </div>
 
         {/* Right panel */}
@@ -1451,11 +1448,11 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
                 <label style={styles.sectionLabel}>ANTHROPIC API KEY</label>
                 <button
                   type="button"
-                  style={{ ...styles.keyEntryBtn, ...apiKeyEntryButtonStyle(Boolean(localApiKey), apiKeyError) }}
+                  style={{ ...styles.keyEntryBtn, ...apiKeyEntryButtonStyle(hasApiKey, apiKeyError) }}
                   onClick={openApiKeyModal}
                   title="Manage Anthropic API key"
                 >
-                  <span style={styles.keyEntryText}>{apiKeyEntryLabel(Boolean(localApiKey), apiKeyError)}</span>
+                  <span style={styles.keyEntryText}>{apiKeyEntryLabel(hasApiKey, apiKeyError)}</span>
                 </button>
               </div>
             </div>
@@ -1970,18 +1967,22 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
                             />
                             <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Enable SSL</span>
                           </label>
-                          {creds.ssl && (
-                            <>
+                          {creds.ssl && activeType !== 'redis' && (
                               <label style={{ ...styles.checkRow, marginTop: 6 }}>
                                 <input
                                   type="checkbox"
-                                  checked={creds.sslVerify !== false}
+                                  checked={creds.sslVerify === true}
                                   onChange={e => updateCred('sslVerify', e.target.checked)}
                                   style={{ accentColor: 'var(--color-accent)' }}
                                 />
                                 <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Verify certificate</span>
                               </label>
-                            </>
+                          )}
+                          {!creds.ssl && creds.host && !['localhost', '127.0.0.1', '::1', '[::1]'].includes(creds.host) && (
+                            <p style={styles.sslHelp}>SSL is off. Use SSL for encrypted connections to remote databases.</p>
+                          )}
+                          {creds.ssl && activeType !== 'redis' && !creds.sslVerify && (
+                            <p style={styles.sslHelp}>Certificate verification is off. The server’s identity will not be checked.</p>
                           )}
                         </div>
                       )}
@@ -2160,7 +2161,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
         <div
           style={styles.modalBackdrop}
           onMouseDown={e => {
-            if (e.target === e.currentTarget) setApiKeyModalOpen(false)
+            if (e.target === e.currentTarget) closeApiKeyModal()
           }}
         >
           <div style={styles.keyModal} className="titlebar-no-drag">
@@ -2172,7 +2173,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
               <button
                 type="button"
                 style={styles.modalCloseBtn}
-                onClick={() => setApiKeyModalOpen(false)}
+                onClick={closeApiKeyModal}
                 title="Close"
                 aria-label="Close Anthropic API key settings"
               >
@@ -2181,8 +2182,8 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
             </div>
 
             <div style={styles.modalStatusRow}>
-              <span style={{ ...styles.apiKeyStatusBadge, ...apiKeyEntryButtonStyle(Boolean(localApiKey), apiKeyError) }}>
-                {apiKeyEntryLabel(Boolean(localApiKey), apiKeyError)}
+              <span style={{ ...styles.apiKeyStatusBadge, ...apiKeyEntryButtonStyle(hasApiKey, apiKeyError) }}>
+                {apiKeyEntryLabel(hasApiKey, apiKeyError)}
               </span>
             </div>
 
@@ -2209,7 +2210,7 @@ export default function ConnectionScreen({ apiKey, onApiKeyChange, onConnected, 
             {apiKeyError && <div style={styles.errorMsg}>{apiKeyError}</div>}
 
             <div style={styles.modalActions}>
-              {localApiKey && (
+              {hasApiKey && (
                 <button
                   style={{ ...styles.testBtn, ...styles.dangerBtn }}
                   onClick={handleClearApiKey}
@@ -2262,7 +2263,7 @@ const styles = {
     background: 'var(--color-background-secondary)',
     borderRadius: 'var(--border-radius-xl) 0 0 var(--border-radius-xl)',
     padding: 'clamp(16px, 3vw, 24px) clamp(10px, 2vw, 16px) 16px',
-    overflow: 'hidden'
+    overflowY: 'auto'
   },
   leftHeader: {
     display: 'flex',
@@ -2869,7 +2870,7 @@ const styles = {
   },
   sslHelp: {
     fontSize: 11.5,
-    color: 'var(--color-text-tertiary)',
+    color: 'var(--color-warning-text)',
     lineHeight: 1.45,
     margin: '8px 0 0'
   },

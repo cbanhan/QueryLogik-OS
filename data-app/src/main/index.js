@@ -1,3 +1,5 @@
+import { encryptSecret } from './credentialStorage.mjs'
+import { connectionUrlFields } from '../shared/connectionSecurity.mjs'
 import { validateDistribution, updateCapability } from '../shared/distribution.mjs'
 import { captureReportPng, REPORT_PDF_OPTIONS } from './reports/capture.mjs'
 import { REPORT_WIDTH } from '../shared/reports/document.mjs'
@@ -11,7 +13,8 @@ import { normalizeAdvancedChart } from '../shared/advancedCharts.mjs'
 import { renderAdvancedChartSvg, advancedChartExportHtml } from './charts/export.mjs'
 import { getDevConnectionProfile } from './devConnectionProfile.mjs'
 import { registerCsvImport } from './csvImport/ipc.mjs'
-import { app, BrowserWindow, ipcMain, safeStorage, dialog, shell } from 'electron'
+import { app, BrowserWindow, ipcMain as nativeIpc, safeStorage, dialog, shell, session as electronSession } from 'electron'
+import { createRendererSecurity, rendererEntry } from './rendererSecurity.mjs'
 import electronUpdater from 'electron-updater'
 import Anthropic from '@anthropic-ai/sdk'
 import { basename, extname, join } from 'path'
@@ -71,6 +74,9 @@ const distribution = validateDistribution(__QUERYLOGIK_DISTRIBUTION__)
 app.setName(distribution.name)
 app.setPath('userData', join(app.getPath('appData'), distribution.userData))
 
+const entry = rendererEntry(join(__dirname, '../renderer/index.html'), app.isPackaged, process.env)
+const { ipcMain, protect, restrictPermissions } = createRendererSecurity(nativeIpc, entry)
+
 const UPDATE_VERSION_CHECK_URL = distribution.updateUrl
 const UPDATE_VERSION_CHECK_TIMEOUT_MS = 8000
 const ERROR_REPORT_URL = distribution.reportUrl
@@ -93,10 +99,7 @@ function getAppIconPath() {
 
 function encryptPassword(password) {
   if (!password) return { password: '' }
-  if (safeStorage.isEncryptionAvailable()) {
-    return { passwordEncrypted: safeStorage.encryptString(password).toString('base64') }
-  }
-  return { password }
+  return { passwordEncrypted: encryptSecret(safeStorage, password) }
 }
 
 function decryptPassword(conn) {
@@ -118,12 +121,8 @@ function getApiKey(store = {}) {
 }
 
 function setApiKeyInStore(store, apiKey) {
-  if (safeStorage.isEncryptionAvailable()) {
-    store.apiKeyEncrypted = safeStorage.encryptString(apiKey).toString('base64')
-    delete store.apiKey
-  } else {
-    store.apiKey = apiKey
-  }
+  store.apiKeyEncrypted = encryptSecret(safeStorage, apiKey)
+  delete store.apiKey
 }
 
 function clearApiKeyFromStore(store) {
@@ -144,18 +143,6 @@ function anthropicKeyErrorMessage(err) {
 async function validateAnthropicApiKey(apiKey) {
   const client = new Anthropic({ apiKey })
   await client.models.list({ limit: 1 }, { timeout: ANTHROPIC_VALIDATE_TIMEOUT_MS })
-}
-
-function sanitizeConnectionString(connectionString) {
-  if (!connectionString) return undefined
-  try {
-    const url = new URL(connectionString)
-    url.username = ''
-    url.password = ''
-    return url.toString()
-  } catch {
-    return undefined
-  }
 }
 
 function normalizeErrorMessage(value) {
@@ -243,6 +230,7 @@ function validateReportHtml(html) {
   const source = String(html || '').trim()
   if (!source) return { ok: false, error: 'Report HTML is empty.' }
   const blockedPatterns = [
+    { pattern: /<\s*(?:base\b|meta\b[^>]*\bhttp-equiv\b)/i, label: 'base or HTTP directive tags' },
     { pattern: /<\s*script\b/i, label: 'script tags' },
     { pattern: /<\s*(iframe|object|embed|link|form|input|button|textarea|select)\b/i, label: 'interactive or external elements' },
     { pattern: /\son[a-z]+\s*=/i, label: 'inline event handlers' },
@@ -444,6 +432,7 @@ function buildSchemaCanvasHtml({ exportTables = [], exportRelationships = [], sv
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'" />
   <title>${escapeHtml(title)}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -586,7 +575,7 @@ async function fetchLatestAvailableVersion() {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), UPDATE_VERSION_CHECK_TIMEOUT_MS)
   try {
-    const response = await fetch(UPDATE_VERSION_CHECK_URL, { signal: controller.signal })
+    const response = await fetch(UPDATE_VERSION_CHECK_URL, { redirect: 'error', signal: controller.signal })
     if (!response.ok) throw new Error(`Version check failed with HTTP ${response.status}`)
     const latestVersion = (await response.text()).trim()
     parseVersionSegments(latestVersion)
@@ -1044,21 +1033,20 @@ function createWindow() {
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false
     }
   })
 
-  if (process.env.NODE_ENV === 'development') {
-    win.loadURL('http://localhost:5173')
-  } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'))
-  }
+  protect(win.webContents)
+  win.loadURL(entry)
 
   return win
 }
 
 app.whenReady().then(() => {
+  restrictPermissions(electronSession.defaultSession)
   if (distribution.managedServices) {
     autoUpdater.autoDownload = false
     autoUpdater.on('update-downloaded', () => {
@@ -2008,12 +1996,7 @@ ipcMain.handle('chat:send', async (event, { sessionId, scopeKey, message, contex
   if (activeConnKey !== scopeKey) {
     return { ok: false, error: 'Active database does not match this chat session' }
   }
-  const apiKey = (() => {
-    if (store.apiKeyEncrypted && safeStorage.isEncryptionAvailable()) {
-      try { return safeStorage.decryptString(Buffer.from(store.apiKeyEncrypted, 'base64')) } catch { return '' }
-    }
-    return store.apiKey || ''
-  })()
+  const apiKey = getApiKey(store)
   if (!apiKey) return { ok: false, error: 'No API key set' }
   if (duplicatingChatSessionIds.has(sessionId)) {
     return { ok: false, error: 'Wait for this chat to finish duplicating before sending a message.' }
@@ -2510,7 +2493,9 @@ ipcMain.handle('connections:save', async (_, connection) => {
       validateD1Credentials(connection)
       if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure credential storage is unavailable. Cannot save the D1 API token.')
     }
-    const sanitizedConnectionString = connection.type === 'd1' ? '' : sanitizeConnectionString(rawConnectionString)
+    const urlFields = rawConnectionString && !['sqlite', 'd1'].includes(connection.type)
+      ? connectionUrlFields(rawConnectionString) : null
+    const sanitizedConnectionString = urlFields?.connectionString
     const connectionColor = normalizeConnectionColor(rawConnectionColor)
     const isSqlite = connection.type === 'sqlite'
     entry = {
@@ -2522,7 +2507,7 @@ ipcMain.handle('connections:save', async (_, connection) => {
       ...(!isSqlite && rawConnectionString && sanitizedConnectionString
         ? { connectionString: sanitizedConnectionString, connectionStringMode: true }
         : {}),
-      ...(!isSqlite ? encryptPassword(password) : {})
+      ...(!isSqlite ? encryptPassword(password || urlFields?.password) : {})
     }
   }
   const scopeKey = `connection:${id}`
@@ -3029,6 +3014,7 @@ ipcMain.handle('commands:import', async (_, scopeKey, commands) => {
 
 ipcMain.handle('app:getUpdateStatus', async () => getPublicUpdateState())
 
+ipcMain.handle('app:openChangelog', () => shell.openExternal('https://querylogik.com/changelog'))
 ipcMain.handle('app:checkForUpdates', async () => checkForAvailableUpdate())
 
 ipcMain.handle('app:installUpdate', async () => downloadAndInstallUpdate())
@@ -3042,6 +3028,7 @@ ipcMain.handle('app:sendErrorReport', async (_, payload) => {
 
   try {
     const response = await fetch(ERROR_REPORT_URL, {
+      redirect: 'error',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(normalized.report),
@@ -3074,12 +3061,7 @@ ipcMain.handle('app:resizeForRecording', async (event) => {
 
 // ── Config ───────────────────────────────────────────────────────────────────
 
-ipcMain.handle('config:setApiKey', async (_, apiKey) => {
-  const store = await loadStore()
-  setApiKeyInStore(store, apiKey)
-  await saveStore(store)
-  return { ok: true }
-})
+ipcMain.handle('config:hasApiKey', async () => Boolean(getApiKey(await loadStore())))
 
 ipcMain.handle('config:saveValidatedApiKey', async (_, rawApiKey) => {
   if (!rawApiKey || typeof rawApiKey !== 'string' || !rawApiKey.trim()) {

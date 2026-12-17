@@ -108,13 +108,14 @@ contextBridge.exposeInMainWorld('api', {
   connectionsDelete: (id) => ipcRenderer.invoke('connections:delete', id),
 
   // Config
-  setApiKey: (key) => ipcRenderer.invoke('config:setApiKey', key),
+  hasApiKey: () => ipcRenderer.invoke('config:hasApiKey'),
   saveValidatedApiKey: (key) => ipcRenderer.invoke('config:saveValidatedApiKey', key),
   clearApiKey: () => ipcRenderer.invoke('config:clearApiKey'),
   getApiKey: () => ipcRenderer.invoke('config:getApiKey'),
 
   // App
   getUpdateStatus: () => ipcRenderer.invoke('app:getUpdateStatus'),
+  openChangelog: () => ipcRenderer.invoke('app:openChangelog'),
   checkForUpdates: () => ipcRenderer.invoke('app:checkForUpdates'),
   installUpdate: () => ipcRenderer.invoke('app:installUpdate'),
   previewUpdateBanner: () => ipcRenderer.invoke('app:previewUpdateBanner'),

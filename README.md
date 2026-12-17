@@ -47,7 +47,7 @@ The picker shows QueryLogik Community. The chart examples show the official macO
 ## Requirements
 
 - macOS, with Xcode Command Line Tools (`xcode-select --install`). Windows and Linux are not currently supported or tested.
-- Node.js 24 or later and npm. Node.js 24 LTS is recommended.
+- Node.js 24 LTS (24.15.0 or later in the 24.x line) or Node.js 26+, and npm.
 - Your own Anthropic API key for AI features. Anthropic usage is billed separately.
 - Access to a supported database, or a local SQLite file. Cloudflare D1 needs an account ID, database ID, and API token with the appropriate permissions.
 

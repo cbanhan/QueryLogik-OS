@@ -1,3 +1,4 @@
+import { connectionUrlFields } from '../shared/connectionSecurity.mjs'
 import { validateD1Credentials } from './d1.mjs'
 import { validateCommandFields } from './commands.mjs'
 import { parseDataMd } from '../shared/dataMd.js'
@@ -64,9 +65,10 @@ export function normalizeConnectionProfile(value) {
     try { url = new URL(connection.connectionString) } catch { throw new Error('Invalid profile connection string.') }
     if (!protocols[connection.type].includes(url.protocol)) throw new Error('Profile connection string does not match its database type.')
     // Credentials have their own fields, matching the saved-connection contract.
-    url.username = ''
-    url.password = ''
-    connection.connectionString = url.toString()
+    const fields = connectionUrlFields(connection.connectionString)
+    connection.user ||= fields.user
+    connection.password ||= fields.password
+    connection.connectionString = fields.connectionString
   }
   if (connection.connectionStringMode && !connection.connectionString) throw new Error('Connection profile requires a connection string.')
   return connection

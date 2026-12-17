@@ -1,4 +1,4 @@
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 import { validateDistribution } from './src/shared/distribution.mjs'
@@ -15,10 +15,10 @@ if (!distribution.managedServices && (pkg.build.publish || pkg.build.afterSign |
 export default defineConfig({
   main: {
     define: { __QUERYLOGIK_DISTRIBUTION__: JSON.stringify(distribution) },
-    plugins: [externalizeDepsPlugin()]
+    build: { externalizeDeps: true }
   },
   preload: {
-    plugins: [externalizeDepsPlugin()]
+    build: { externalizeDeps: true }
   },
   renderer: {
     plugins: [react()]

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.2 — December 17, 2026
+
+- Move version information into the connections sidebar and add a View Change Log link.
+- Update Electron, database drivers, HTML sanitization and build dependencies.
+- Restrict native operations to the main app window and isolate local exports.
+- Require secure storage for new passwords and API keys, and improve TLS certificate handling.
+
 ## 2.0.1 — December 16, 2026
 
 - Choose a database from a grid of logos. Saved cards show database types, including up to three distinct logos and an overflow count for groups.

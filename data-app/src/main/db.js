@@ -1,3 +1,4 @@
+import { mysqlTlsOptions } from '../shared/connectionSecurity.mjs'
 import { connectToD1 } from './d1.mjs'
 import pg from 'pg'
 import mysql from 'mysql2/promise'
@@ -16,6 +17,15 @@ export async function connectToDb(credentials) {
   if (dbType === 'redis') return connectToRedis(credentials)
 
   const ssl = credentials.ssl ? { rejectUnauthorized: credentials.sslVerify === true } : false
+  // pg overlays URL options on the supplied config. A Redshift URL must
+  // never silently switch off the encryption required by the string form.
+  if (dbType === 'redshift' && credentials.connectionString) {
+    const { searchParams } = new URL(credentials.connectionString)
+    if (searchParams.getAll('sslmode').includes('disable') ||
+        searchParams.getAll('ssl').some(value => ['0', 'false'].includes(value))) {
+      throw new Error('Redshift connection strings require SSL. Remove the option that disables SSL.')
+    }
+  }
   const config = credentials.connectionString
     ? {
         connectionString: credentials.connectionString,
@@ -49,7 +59,7 @@ async function connectToSqlite(credentials) {
 }
 
 async function connectToMysql(credentials) {
-  const ssl = credentials.ssl ? { rejectUnauthorized: credentials.sslVerify === true } : false
+  const ssl = mysqlTlsOptions(credentials)
   const config = {
     host: credentials.host,
     port: parseInt(credentials.port, 10) || 3306,

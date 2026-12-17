@@ -1,6 +1,8 @@
-import { app } from 'electron'
+import { app, safeStorage } from 'electron'
+import { hasPlaintextSecrets, migratePlaintextSecrets } from './credentialStorage.mjs'
+import { connectionUrlFields } from '../shared/connectionSecurity.mjs'
 import { join } from 'path'
-import { readFile, writeFile, mkdir, unlink } from 'fs/promises'
+import { readFile, writeFile, mkdir, unlink, chmod } from 'fs/promises'
 import { normalizeCommandsStore } from './commands.mjs'
 import { migrateModelChoicesToOpus5, migrateModelChoicesToSonnet5, removeLegacyProductLicenseState } from './storeMigrations.mjs'
 
@@ -24,22 +26,31 @@ function paths() {
 
 async function ensureDirs() {
   if (dirsEnsured) return
-  await mkdir(paths().sessions, { recursive: true })
-  await mkdir(paths().sessionReports, { recursive: true })
-  await mkdir(paths().sessionPins, { recursive: true })
+  const { sessions, sessionReports, sessionPins } = paths()
+  for (const dir of [app.getPath('userData'), sessions, sessionReports, sessionPins]) {
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await chmod(dir, 0o700)
+  }
   dirsEnsured = true
 }
 
+function sessionFilename(sessionId) {
+  if (typeof sessionId !== 'string' || !sessionId || /[\\/\0]/.test(sessionId)) {
+    throw new Error('Invalid session ID.')
+  }
+  return `${sessionId}.json`
+}
+
 function reportPath(sessionId) {
-  return join(paths().sessionReports, `${sessionId}.json`)
+  return join(paths().sessionReports, sessionFilename(sessionId))
 }
 
 function pinPath(sessionId) {
-  return join(paths().sessionPins, `${sessionId}.json`)
+  return join(paths().sessionPins, sessionFilename(sessionId))
 }
 
 function sessionPath(sessionId) {
-  return join(paths().sessions, `${sessionId}.json`)
+  return join(paths().sessions, sessionFilename(sessionId))
 }
 
 async function loadJsonArrayStrict(path, label) {
@@ -52,18 +63,6 @@ async function loadJsonArrayStrict(path, label) {
   } catch (err) {
     if (err?.code === 'ENOENT') return []
     throw new Error(`Could not read ${label}: ${err?.message || 'Invalid data.'}`)
-  }
-}
-
-function sanitizeConnectionString(connectionString) {
-  if (!connectionString) return connectionString
-  try {
-    const url = new URL(connectionString)
-    url.username = ''
-    url.password = ''
-    return url.toString()
-  } catch {
-    return undefined
   }
 }
 
@@ -105,17 +104,23 @@ function migrateStore(data) {
     if (!c.type) { c = { ...c, type: 'postgres' }; changed = true }
     if (c.type === 'group') return c
     if (!c.connectionString) return c
-    const sanitized = sanitizeConnectionString(c.connectionString)
-    if (!sanitized) {
+    let fields
+    try {
+      fields = connectionUrlFields(c.connectionString)
+    } catch {
       const { connectionString: _drop, ...rest } = c
       changed = true
       return rest
     }
+    const sanitized = fields.connectionString
     if (sanitized === c.connectionString) return c
+    if (fields.password && !c.passwordEncrypted && !c.password) c.password = fields.password
+    if (fields.user && !c.user) c.user = fields.user
     changed = true
     return { ...c, connectionString: sanitized, connectionStringMode: true }
   })
 
+  if (migratePlaintextSecrets(data, safeStorage)) changed = true
   return { data, changed }
 }
 
@@ -134,7 +139,7 @@ export async function loadConnectionContexts() {
 export async function saveConnectionContexts(data) {
   contextCache = data
   await ensureDirs()
-  await writeFile(paths().connectionContexts, JSON.stringify(data, null, 2), 'utf8')
+  await writeFile(paths().connectionContexts, JSON.stringify(data, null, 2), { mode: 0o600 })
 }
 
 export async function loadSchemaPlans() {
@@ -153,7 +158,7 @@ export async function loadSchemaPlans() {
 export async function saveSchemaPlans(data) {
   schemaPlansCache = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
   await ensureDirs()
-  await writeFile(paths().schemaPlans, JSON.stringify(schemaPlansCache, null, 2), 'utf8')
+  await writeFile(paths().schemaPlans, JSON.stringify(schemaPlansCache, null, 2), { mode: 0o600 })
 }
 
 export async function loadStore() {
@@ -178,6 +183,7 @@ export async function loadStore() {
     }
   }
 
+  let movedContexts = false
   // One-time migration: move connectionContexts out of store.json into its own file
   if (cache.connectionContexts && Object.keys(cache.connectionContexts).length > 0) {
     const existing = await loadConnectionContexts()
@@ -185,12 +191,12 @@ export async function loadStore() {
     await saveConnectionContexts(contextCache)
     const { connectionContexts: _dropped, ...rest } = cache
     cache = rest
-    await writeFile(paths().store, JSON.stringify(cache, null, 2), 'utf8')
+    movedContexts = true
   }
 
   const migration = migrateStore(cache)
   cache = migration.data
-  if (migration.changed && !migratedStore) {
+  if ((movedContexts || migration.changed) && !migratedStore && !hasPlaintextSecrets(cache)) {
     migratedStore = true
     await saveStore(cache)
   }
@@ -198,9 +204,13 @@ export async function loadStore() {
 }
 
 export async function saveStore(data) {
+  if (hasPlaintextSecrets(data)) {
+    migratePlaintextSecrets(data, safeStorage)
+    if (hasPlaintextSecrets(data)) throw new Error('Unlock your keychain before saving changes to legacy credentials.')
+  }
   cache = data
   await ensureDirs()
-  await writeFile(paths().store, JSON.stringify(data, null, 2), 'utf8')
+  await writeFile(paths().store, JSON.stringify(data, null, 2), { mode: 0o600 })
 }
 
 export async function loadSessionMessages(sessionId) {
@@ -217,7 +227,7 @@ export async function loadSessionMessages(sessionId) {
 export async function saveSessionMessages(sessionId, messages) {
   await ensureDirs()
   const p = sessionPath(sessionId)
-  await writeFile(p, JSON.stringify(messages, null, 2), 'utf8')
+  await writeFile(p, JSON.stringify(messages, null, 2), { mode: 0o600 })
 }
 
 export async function loadSessionMessagesStrict(sessionId) {
@@ -254,7 +264,7 @@ export async function loadSessionReports(sessionId) {
 
 export async function saveSessionReports(sessionId, reports) {
   await ensureDirs()
-  await writeFile(reportPath(sessionId), JSON.stringify(Array.isArray(reports) ? reports : [], null, 2), 'utf8')
+  await writeFile(reportPath(sessionId), JSON.stringify(Array.isArray(reports) ? reports : [], null, 2), { mode: 0o600 })
 }
 
 export async function getSessionReport(sessionId, reportId) {
@@ -303,7 +313,7 @@ export async function loadSessionPins(sessionId) {
 
 export async function saveSessionPins(sessionId, pins) {
   await ensureDirs()
-  await writeFile(pinPath(sessionId), JSON.stringify(Array.isArray(pins) ? pins : [], null, 2), 'utf8')
+  await writeFile(pinPath(sessionId), JSON.stringify(Array.isArray(pins) ? pins : [], null, 2), { mode: 0o600 })
 }
 
 export async function deleteSessionPins(sessionId) {

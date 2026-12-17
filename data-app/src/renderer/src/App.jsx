@@ -5,7 +5,6 @@ import SchemaPlanner from './components/SchemaPlanner'
 import ErrorToast from './components/ErrorToast'
 import ConnectionNotice from './components/ConnectionNotice'
 import UpdateBanner from './components/UpdateBanner'
-import VersionLabel from './components/VersionLabel'
 import { loadChatSettings, saveChatSettings } from './chatTypography'
 import querylogikLogo from './assets/querylogik-logo.png'
 import { DEFAULT_MODEL_ID } from '../../shared/modelCatalog.mjs'
@@ -103,7 +102,7 @@ export default function App() {
   const [dbInfo, setDbInfo] = useState(null)
   const [activeSchemaPlan, setActiveSchemaPlan] = useState(null)
   const [schemaPlanModel, setSchemaPlanModel] = useState(DEFAULT_MODEL_ID)
-  const [apiKey, setApiKey] = useState('')
+  const [hasApiKey, setHasApiKey] = useState(false)
   const [startupReady, setStartupReady] = useState(false)
   const [themePref, setThemePref] = useState(() => localStorage.getItem('querylogik-theme') || 'system')
   const [chatSettings, setChatSettings] = useState(() => loadChatSettings())
@@ -116,8 +115,8 @@ export default function App() {
 
     async function loadStartupState() {
       try {
-        const apiKeyResult = await window.api.getApiKey()
-        if (!cancelled && apiKeyResult) setApiKey(apiKeyResult)
+        const apiKeyResult = await window.api.hasApiKey()
+        if (!cancelled) setHasApiKey(apiKeyResult)
       } catch {
         // The connection screen remains usable so the user can add the key again.
       } finally {
@@ -319,8 +318,8 @@ export default function App() {
       <>
         <AppFrame>
           <ConnectionScreen
-            apiKey={apiKey}
-            onApiKeyChange={setApiKey}
+            hasApiKey={hasApiKey}
+            onApiKeyChange={setHasApiKey}
             onConnected={handleConnected}
             themePref={themePref}
             onToggleTheme={cycleTheme}
@@ -329,7 +328,6 @@ export default function App() {
             onPreviewNotice={() => setIdleNotice(Date.now())}
           />
         </AppFrame>
-        <VersionLabel />
         {idleNotice && <ConnectionNotice key={idleNotice} message="Disconnected after a period of inactivity. Connect again whenever you’re ready." onDismiss={() => setIdleNotice(false)} />}
         <UpdateBanner bottomOffset={activeToast ? 240 : 24} />
         {activeToast && <ErrorToast entry={activeToast} onDismiss={dismissErrorToast} />}

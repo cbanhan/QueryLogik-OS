@@ -1,5 +1,7 @@
 // Real Electron rendering; run npm run test:report-export (requires Poppler).
-import { app, nativeImage } from 'electron'
+import { app, nativeImage, session } from 'electron'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,9 +25,33 @@ const fixtures = {
   tall: { html: `<h1>Complete long report</h1>${table(300)}<p>END OF LONG REPORT</p>` }
 }
 app.on('window-all-closed', () => {})
+async function checkExportIsolation() {
+  let requests = 0
+  const server = createServer((_request, response) => {
+    requests++
+    response.end()
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  let win
+  try {
+    // Deliberately omit document CSP to verify the export window's own policy.
+    const src = 'http://127.0.0.1:' + server.address().port + '/image'
+    win = await renderReportInHiddenWindow('<p>Local export</p><img src="' + src + '">')
+    assert.notEqual(win.webContents.session, session.defaultSession)
+    assert.equal(win.webContents.session.isPersistent(), false)
+    assert.equal(requests, 0, 'static exports must not request external resources')
+    assert.equal(await win.webContents.executeJavaScript('window.open("about:blank") === null'), true)
+    console.log('Export isolation passed: in-memory partition, blocked network and popups')
+  } finally {
+    win?.destroy()
+    server.close()
+  }
+}
 async function main() {
 await app.whenReady()
 try {
+  await checkExportIsolation()
   const preview = await renderReportInHiddenWindow('<html><body>Preview renderer test</body></html>', { width: REPORT_WIDTH })
   try {
     const browserModule = readFileSync(process.env.REPORT_BROWSER_MODULE, 'utf8')
